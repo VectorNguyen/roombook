@@ -1,8 +1,10 @@
 import { Hono } from "hono";
 import { getPool, withTransaction } from "../db/pool.ts";
 import {
+  isValidUuid,
   MAX_ACTIVE_STUDENT_BOOKINGS,
   validateCreateBookingInput,
+  validateRevokeReason,
 } from "../lib/bookingValidation.ts";
 import { AppError } from "../lib/errors.ts";
 import {
@@ -12,7 +14,11 @@ import {
   getTodayVnDate,
   parseVnDateBounds,
 } from "../lib/time.ts";
-import { requireAuth, type AppVariables } from "../middleware/auth.ts";
+import {
+  requireAdmin,
+  requireAuth,
+  type AppVariables,
+} from "../middleware/auth.ts";
 
 export interface PublicBookingDto {
   id: string;
@@ -288,6 +294,212 @@ export function createBookingsRoutes(): Hono<{ Variables: AppVariables }> {
     });
 
     return c.json({ booking: created }, 201);
+  });
+
+  router.post("/:id/cancel", requireAuth, async (c) => {
+    const id = c.req.param("id");
+    if (!isValidUuid(id)) {
+      throw new AppError(
+        400,
+        "INVALID_BOOKING_ID",
+        "Mã lịch đặt không hợp lệ.",
+      );
+    }
+
+    const currentUser = c.get("currentUser")!;
+    const updated = await withTransaction(async (client) => {
+      const existingRes = await client.query<{
+        id: string;
+        room_id: string;
+        user_id: string;
+        title: string;
+        purpose: string;
+        start_time: Date;
+        end_time: Date;
+        status: "active" | "cancelled" | "revoked";
+      }>(
+        `SELECT id, room_id, user_id, title, purpose, start_time, end_time, status
+         FROM bookings
+         WHERE id = $1
+         FOR UPDATE`,
+        [id],
+      );
+
+      if (existingRes.rows.length === 0) {
+        throw new AppError(404, "BOOKING_NOT_FOUND", "Không tìm thấy lịch đặt.");
+      }
+
+      const row = existingRes.rows[0];
+      if (row.user_id !== currentUser.id) {
+        throw new AppError(
+          403,
+          "FORBIDDEN",
+          "Bạn chỉ có quyền hủy lịch do chính mình tạo.",
+        );
+      }
+
+      if (row.status !== "active") {
+        throw new AppError(
+          409,
+          "BOOKING_NOT_ACTIVE",
+          "Lịch này đã bị hủy hoặc đã bị thu hồi trước đó.",
+        );
+      }
+
+      if (new Date(row.start_time).getTime() <= Date.now()) {
+        throw new AppError(
+          409,
+          "BOOKING_ALREADY_STARTED",
+          "Không thể hủy lịch đã đến hoặc đã qua giờ bắt đầu.",
+        );
+      }
+
+      const upd = await client.query<{
+        cancelled_at: Date;
+      }>(
+        `UPDATE bookings
+         SET status = 'cancelled',
+             cancelled_at = NOW(),
+             updated_at = NOW()
+         WHERE id = $1 AND status = 'active'
+         RETURNING cancelled_at`,
+        [id],
+      );
+
+      if (upd.rows.length === 0) {
+        throw new AppError(
+          409,
+          "BOOKING_NOT_ACTIVE",
+          "Lịch này không còn ở trạng thái hoạt động.",
+        );
+      }
+
+      const roomRes = await client.query<{ name: string; color_token: string }>(
+        "SELECT name, color_token FROM rooms WHERE id = $1",
+        [row.room_id],
+      );
+
+      return mapMyBooking({
+        ...row,
+        status: "cancelled",
+        cancelled_at: upd.rows[0].cancelled_at,
+        room_name: roomRes.rows[0].name,
+        room_color: roomRes.rows[0].color_token,
+        owner_name: currentUser.name,
+      });
+    });
+
+    return c.json({ booking: updated }, 200);
+  });
+
+  router.post("/:id/revoke", requireAdmin, async (c) => {
+    const id = c.req.param("id");
+    if (!isValidUuid(id)) {
+      throw new AppError(
+        400,
+        "INVALID_BOOKING_ID",
+        "Mã lịch đặt không hợp lệ.",
+      );
+    }
+
+    let rawBody: Record<string, unknown>;
+    try {
+      const parsed = await c.req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new AppError(400, "INVALID_JSON", "Dữ liệu thu hồi không hợp lệ.");
+      }
+      rawBody = parsed as Record<string, unknown>;
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      throw new AppError(400, "INVALID_JSON", "Nội dung JSON không hợp lệ.");
+    }
+
+    const reason = validateRevokeReason(rawBody.reason);
+    const adminUser = c.get("currentUser")!;
+
+    const updated = await withTransaction(async (client) => {
+      const existingRes = await client.query<{
+        id: string;
+        room_id: string;
+        user_id: string;
+        title: string;
+        purpose: string;
+        start_time: Date;
+        end_time: Date;
+        status: "active" | "cancelled" | "revoked";
+      }>(
+        `SELECT id, room_id, user_id, title, purpose, start_time, end_time, status
+         FROM bookings
+         WHERE id = $1
+         FOR UPDATE`,
+        [id],
+      );
+
+      if (existingRes.rows.length === 0) {
+        throw new AppError(404, "BOOKING_NOT_FOUND", "Không tìm thấy lịch đặt.");
+      }
+
+      const row = existingRes.rows[0];
+      if (row.status !== "active") {
+        throw new AppError(
+          409,
+          "BOOKING_NOT_ACTIVE",
+          "Lịch này đã bị hủy hoặc đã bị thu hồi trước đó.",
+        );
+      }
+
+      if (new Date(row.end_time).getTime() <= Date.now()) {
+        throw new AppError(
+          409,
+          "BOOKING_ALREADY_ENDED",
+          "Không thể thu hồi lịch đã kết thúc.",
+        );
+      }
+
+      const upd = await client.query<{ revoked_at: Date }>(
+        `UPDATE bookings
+         SET status = 'revoked',
+             revoked_by = $2,
+             revoked_at = NOW(),
+             revoke_reason = $3,
+             updated_at = NOW()
+         WHERE id = $1 AND status = 'active'
+         RETURNING revoked_at`,
+        [id, adminUser.id, reason],
+      );
+
+      if (upd.rows.length === 0) {
+        throw new AppError(
+          409,
+          "BOOKING_NOT_ACTIVE",
+          "Lịch này không còn ở trạng thái hoạt động.",
+        );
+      }
+
+      const metaRes = await client.query<{
+        room_name: string;
+        room_color: string;
+        owner_name: string;
+      }>(
+        `SELECT r.name AS room_name, r.color_token AS room_color, u.name AS owner_name
+         FROM rooms r, users u
+         WHERE r.id = $1 AND u.id = $2`,
+        [row.room_id, row.user_id],
+      );
+
+      return mapMyBooking({
+        ...row,
+        status: "revoked",
+        revoked_at: upd.rows[0].revoked_at,
+        revoke_reason: reason,
+        revoked_by_name: adminUser.name,
+        room_name: metaRes.rows[0].room_name,
+        room_color: metaRes.rows[0].room_color,
+        owner_name: metaRes.rows[0].owner_name,
+      });
+    });
+
+    return c.json({ booking: updated }, 200);
   });
 
   return router;
