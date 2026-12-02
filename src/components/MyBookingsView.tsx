@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type MyBookingDto, type UserDto } from "../lib/api";
 import { formatTimestampVn } from "../lib/time";
 
@@ -19,25 +19,33 @@ export function MyBookingsView({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const loadMine = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     if (!currentUser) {
       setBookings([]);
+      setLoading(false);
       return;
     }
     setLoading(true);
     setError("");
     try {
       const res = await api.bookings.mine(scope);
+      if (reqId !== requestIdRef.current) return;
       setBookings(res.bookings);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       setError(
         err instanceof ApiError
           ? err.message
           : "Không thể tải danh sách lịch của bạn.",
       );
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [currentUser, scope]);
 
@@ -196,16 +204,41 @@ export function MyBookingsView({
                       </div>
 
                       <div className="rb-booking-card-actions">
-                        {canCancel && (
-                          <button
-                            type="button"
-                            className="rb-btn rb-btn-danger"
-                            disabled={busyId === item.id}
-                            onClick={() => void handleCancel(item)}
-                          >
-                            {busyId === item.id ? "Đang hủy..." : "Hủy lịch"}
-                          </button>
-                        )}
+                        {canCancel &&
+                          (confirmCancelId === item.id ? (
+                            <>
+                              <button
+                                type="button"
+                                className="rb-chip"
+                                disabled={busyId === item.id}
+                                onClick={() => setConfirmCancelId(null)}
+                              >
+                                Giữ lại
+                              </button>
+                              <button
+                                type="button"
+                                className="rb-btn rb-btn-danger"
+                                disabled={busyId === item.id}
+                                onClick={() => {
+                                  setConfirmCancelId(null);
+                                  void handleCancel(item);
+                                }}
+                              >
+                                {busyId === item.id
+                                  ? "Đang hủy..."
+                                  : "Xác nhận hủy"}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="rb-btn rb-btn-danger"
+                              disabled={busyId === item.id}
+                              onClick={() => setConfirmCancelId(item.id)}
+                            >
+                              Hủy lịch
+                            </button>
+                          ))}
                         {item.status !== "active" && (
                           <button
                             type="button"

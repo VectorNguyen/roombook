@@ -1,8 +1,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Pool } from "pg";
-import { createPool } from "../server/db/pool.ts";
-import { hashPassword } from "../server/lib/crypto.ts";
+import { createPool } from "../server/db/pool.js";
+import { hashPassword } from "../server/lib/crypto.js";
 
 export interface SeedPasswords {
   student: string;

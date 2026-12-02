@@ -1,8 +1,8 @@
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
-import { getPool } from "../db/pool.ts";
-import { hashSessionToken } from "../lib/crypto.ts";
-import { AppError } from "../lib/errors.ts";
+import { getPool } from "../db/pool.js";
+import { hashSessionToken } from "../lib/crypto.js";
+import { AppError } from "../lib/errors.js";
 
 export const SESSION_COOKIE_NAME = "rb_session";
 export const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;

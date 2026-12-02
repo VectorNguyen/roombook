@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   ApiError,
@@ -45,21 +45,27 @@ export function ScheduleView({
   }>({ open: false, roomId: "a", startTime: "09:00" });
   const [selectedBooking, setSelectedBooking] =
     useState<PublicBookingDto | null>(null);
+  const requestIdRef = useRef(0);
 
   const loadSchedule = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     setError("");
     try {
       const res = await api.bookings.list(date, roomFilter);
+      if (reqId !== requestIdRef.current) return;
       setBookings(res.bookings);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       setError(
         err instanceof ApiError
           ? err.message
           : "Không thể tải lịch phòng từ máy chủ.",
       );
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [date, roomFilter]);
 
@@ -348,11 +354,14 @@ export function ScheduleView({
         }
         onCreated={(created) => {
           setBookingModalState((prev) => ({ ...prev, open: false }));
-          setDate(created.date);
           setNotice(
             `Đặt thành công ${created.roomName} (${created.startTime}–${created.endTime}, ngày ${created.date}).`,
           );
-          void loadSchedule();
+          if (created.date === date) {
+            void loadSchedule();
+          } else {
+            setDate(created.date);
+          }
         }}
       />
 

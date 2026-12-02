@@ -17,9 +17,10 @@ export async function verifyPassword(
   const parts = storedHash.split(":");
   if (parts.length !== 2) return false;
   const [salt, keyHex] = parts;
-  if (!salt || !keyHex) return false;
+  if (!salt || !keyHex || !/^[0-9a-f]+$/i.test(keyHex)) return false;
   const keyBuf = Buffer.from(keyHex, "hex");
-  const derived = (await scryptAsync(password, salt, keyBuf.length)) as Buffer;
+  if (keyBuf.length !== KEY_LEN) return false;
+  const derived = (await scryptAsync(password, salt, KEY_LEN)) as Buffer;
   if (keyBuf.length !== derived.length) return false;
   return timingSafeEqual(keyBuf, derived);
 }

@@ -1,10 +1,10 @@
-import { AppError } from "./errors.ts";
+import { AppError } from "./errors.js";
 import {
   addDaysToVnDate,
   getTodayVnDate,
   isValidVnDate,
   parseVnSlotToUtc,
-} from "./time.ts";
+} from "./time.js";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

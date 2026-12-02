@@ -1,4 +1,10 @@
-import pg, { type Pool, type PoolClient, type QueryConfig, type QueryResult, type QueryResultRow } from "pg";
+import pg, {
+  type Pool,
+  type PoolClient,
+  type QueryConfig,
+  type QueryResult,
+  type QueryResultRow,
+} from "pg";
 
 let defaultPool: Pool | null = null;
 let testPoolOverride: Pool | null = null;
@@ -10,15 +16,35 @@ function shouldUseSsl(connectionString: string): boolean {
   );
 }
 
+export function sanitizeConnectionString(connectionString: string): string {
+  try {
+    const parsed = new URL(connectionString);
+    if (parsed.searchParams.has("sslmode")) {
+      parsed.searchParams.delete("sslmode");
+      return parsed.toString();
+    }
+    return connectionString;
+  } catch {
+    return connectionString;
+  }
+}
+
 export function createPool(connectionString: string, schema?: string): Pool {
+  const useSsl = shouldUseSsl(connectionString);
+  const cleanedUrl = useSsl
+    ? sanitizeConnectionString(connectionString)
+    : connectionString;
+
   const pool = new pg.Pool({
-    connectionString,
-    ssl: shouldUseSsl(connectionString)
-      ? { rejectUnauthorized: false }
-      : undefined,
+    connectionString: cleanedUrl,
+    ssl: useSsl ? { rejectUnauthorized: false } : undefined,
     max: 5,
     idleTimeoutMillis: 15000,
     connectionTimeoutMillis: 10000,
+  });
+
+  pool.on("error", (err) => {
+    console.error("Idle PostgreSQL pool error:", err.message);
   });
 
   if (!schema) {
@@ -36,7 +62,7 @@ export function createPool(connectionString: string, schema?: string): Pool {
       await client.query(`SET search_path TO "${schema}", extensions, public`);
       return client;
     } catch (err) {
-      client.release();
+      client.release(err instanceof Error ? err : true);
       throw err;
     }
   };
@@ -85,15 +111,20 @@ export async function withTransaction<T>(
   pool: Pool = getPool(),
 ): Promise<T> {
   const client = await pool.connect();
+  let releaseErr: Error | boolean | undefined;
   try {
     await client.query("BEGIN");
     const result = await fn(client);
     await client.query("COMMIT");
     return result;
   } catch (err) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackErr) {
+      releaseErr = rollbackErr instanceof Error ? rollbackErr : true;
+    }
     throw err;
   } finally {
-    client.release();
+    client.release(releaseErr);
   }
 }

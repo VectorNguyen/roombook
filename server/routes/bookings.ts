@@ -1,24 +1,24 @@
 import { Hono } from "hono";
-import { getPool, withTransaction } from "../db/pool.ts";
+import { getPool, withTransaction } from "../db/pool.js";
 import {
   isValidUuid,
   MAX_ACTIVE_STUDENT_BOOKINGS,
   validateCreateBookingInput,
   validateRevokeReason,
-} from "../lib/bookingValidation.ts";
-import { AppError } from "../lib/errors.ts";
+} from "../lib/bookingValidation.js";
+import { AppError } from "../lib/errors.js";
 import {
   APP_TIMEZONE,
   formatVnDate,
   formatVnTime,
   getTodayVnDate,
   parseVnDateBounds,
-} from "../lib/time.ts";
+} from "../lib/time.js";
 import {
   requireAdmin,
   requireAuth,
   type AppVariables,
-} from "../middleware/auth.ts";
+} from "../middleware/auth.js";
 
 export interface PublicBookingDto {
   id: string;

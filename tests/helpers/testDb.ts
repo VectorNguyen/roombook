@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Pool } from "pg";
-import { runMigration } from "../../scripts/migrate.ts";
-import { createPool, setPoolForTesting } from "../../server/db/pool.ts";
-import { seedDatabase, type SeedResult } from "../../supabase/seed.ts";
+import { runMigration } from "../../scripts/migrate.js";
+import { createPool, setPoolForTesting } from "../../server/db/pool.js";
+import { seedDatabase, type SeedResult } from "../../supabase/seed.js";
 
 export interface TestDbContext {
   pool: Pool;

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../server/app.ts";
-import { addDaysToVnDate, getTodayVnDate } from "../server/lib/time.ts";
-import { setupTestDatabase, type TestDbContext } from "./helpers/testDb.ts";
+import { createApp } from "../server/app.js";
+import { addDaysToVnDate, getTodayVnDate } from "../server/lib/time.js";
+import { setupTestDatabase, type TestDbContext } from "./helpers/testDb.js";
 
 async function loginAs(
   app: ReturnType<typeof createApp>,

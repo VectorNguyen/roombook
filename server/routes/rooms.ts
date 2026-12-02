@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { getPool } from "../db/pool.ts";
-import type { AppVariables } from "../middleware/auth.ts";
+import { getPool } from "../db/pool.js";
+import type { AppVariables } from "../middleware/auth.js";
 
 export interface RoomDto {
   id: string;

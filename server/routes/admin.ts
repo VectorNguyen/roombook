@@ -1,12 +1,12 @@
 import { Hono } from "hono";
-import { getPool } from "../db/pool.ts";
-import { AppError } from "../lib/errors.ts";
+import { getPool } from "../db/pool.js";
+import { AppError } from "../lib/errors.js";
 import {
   formatVnDate,
   formatVnTime,
   parseVnDateBounds,
-} from "../lib/time.ts";
-import { requireAdmin, type AppVariables } from "../middleware/auth.ts";
+} from "../lib/time.js";
+import { requireAdmin, type AppVariables } from "../middleware/auth.js";
 
 export interface AdminBookingDto {
   id: string;

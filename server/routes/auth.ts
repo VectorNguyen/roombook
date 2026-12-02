@@ -1,20 +1,20 @@
 import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
-import { getPool } from "../db/pool.ts";
+import { getPool } from "../db/pool.js";
 import {
   generateSessionToken,
   hashPassword,
   hashSessionToken,
   verifyPassword,
-} from "../lib/crypto.ts";
-import { AppError } from "../lib/errors.ts";
+} from "../lib/crypto.js";
+import { AppError } from "../lib/errors.js";
 import {
   requireAuth,
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
   type AppVariables,
   type AuthUser,
-} from "../middleware/auth.ts";
+} from "../middleware/auth.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

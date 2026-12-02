@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../server/app.ts";
-import { setupTestDatabase, type TestDbContext } from "./helpers/testDb.ts";
+import { createApp } from "../server/app.js";
+import { setupTestDatabase, type TestDbContext } from "./helpers/testDb.js";
 
 function extractCookieHeader(res: Response): string {
   const setCookie = res.headers.get("set-cookie") ?? "";

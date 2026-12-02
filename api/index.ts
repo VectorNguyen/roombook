@@ -1,4 +1,4 @@
-import { createApp } from "../server/app.ts";
+import { createApp } from "../server/app.js";
 
 const app = createApp();
 const handler = (req: Request) => app.fetch(req);

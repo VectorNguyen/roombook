@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { seedDatabase } from "../supabase/seed.ts";
-import { setupTestDatabase, type TestDbContext } from "./helpers/testDb.ts";
+import { seedDatabase } from "../supabase/seed.js";
+import { setupTestDatabase, type TestDbContext } from "./helpers/testDb.js";
 
 describe("Supabase PostgreSQL schema, RLS, seed, and exclusion constraints", () => {
   let ctx: TestDbContext;

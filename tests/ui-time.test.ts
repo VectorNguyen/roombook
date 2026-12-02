@@ -6,7 +6,7 @@ import {
   getDefaultEndTime,
   isSlotInPastVn,
   TIME_SLOTS_30M,
-} from "../src/lib/time.ts";
+} from "../src/lib/time.js";
 
 describe("Frontend VN time helpers (src/lib/time.ts)", () => {
   it("generates 28 thirty-minute slots from 07:00 to 20:30 and end times from 07:30 to 21:00", () => {

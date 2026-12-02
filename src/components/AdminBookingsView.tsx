@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
   ApiError,
@@ -28,22 +28,28 @@ export function AdminBookingsView({
   const [revokeReason, setRevokeReason] = useState("");
   const [revokeError, setRevokeError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const requestIdRef = useRef(0);
 
   const loadBookings = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     if (currentUser?.role !== "admin") return;
     setLoading(true);
     setError("");
     try {
       const res = await api.admin.listBookings({ date, roomId, status });
+      if (reqId !== requestIdRef.current) return;
       setBookings(res.bookings);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       setError(
         err instanceof ApiError
           ? err.message
           : "Không thể tải danh sách quản trị.",
       );
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [currentUser?.role, date, roomId, status]);
 

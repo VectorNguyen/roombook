@@ -1,10 +1,10 @@
 import { Hono } from "hono";
-import { errorResponse } from "./lib/errors.ts";
-import { attachSession, type AppVariables } from "./middleware/auth.ts";
-import { createAdminRoutes } from "./routes/admin.ts";
-import { createAuthRoutes } from "./routes/auth.ts";
-import { createBookingsRoutes } from "./routes/bookings.ts";
-import { createRoomsRoutes } from "./routes/rooms.ts";
+import { errorResponse } from "./lib/errors.js";
+import { attachSession, type AppVariables } from "./middleware/auth.js";
+import { createAdminRoutes } from "./routes/admin.js";
+import { createAuthRoutes } from "./routes/auth.js";
+import { createBookingsRoutes } from "./routes/bookings.js";
+import { createRoomsRoutes } from "./routes/rooms.js";
 
 export function createApp(): Hono<{ Variables: AppVariables }> {
   const app = new Hono<{ Variables: AppVariables }>();

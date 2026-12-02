@@ -1,4 +1,4 @@
-import { AppError } from "./errors.ts";
+import { AppError } from "./errors.js";
 
 export const APP_TIMEZONE = "Asia/Ho_Chi_Minh";
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
