@@ -1,43 +1,51 @@
-# RoomBook — starter cho slot 3 & 4
+# RoomBook MVP — React/Vite + Vercel API + Supabase PostgreSQL
 
-React + TypeScript + Vite. Điểm xuất phát tương tự sinh viên: có web giới thiệu ý tưởng và lịch minh họa; chưa có backend/database/nghiệp vụ đặt phòng.
+Nền tảng tra cứu và đặt phòng học nhóm cho sinh viên, giữ nguyên ngôn ngữ thiết kế Google Stitch + GSAP ScrollTrigger và triển khai đầy đủ 9 module chạy thật:
+- **Xác thực & Thu hồi phiên:** Đăng ký (`student`), đăng nhập, phiên `HttpOnly` cookie lưu trên server, thu hồi phiên ngay khi đăng xuất.
+- **Xem lịch phòng thật:** Khung giờ `07:00–21:00` bước `30 phút` theo `Asia/Ho_Chi_Minh`, bộ chọn ngày và lọc theo phòng.
+- **Đặt phòng & Chống trùng đồng thời:** Khoảng nửa mở `[start, end)` (cho phép 2 lịch liền kề), ràng buộc cứng `EXCLUDE USING gist` trên PostgreSQL + `pg_advisory_xact_lock` giới hạn tối đa 3 lịch `active` sắp tới cho sinh viên.
+- **Lịch của tôi, Quyền sở hữu & Hủy:** Chỉ chủ lịch được hủy lịch của mình trước giờ bắt đầu (đổi trạng thái mềm, không xóa cứng, mở lại khung giờ ngay).
+- **Quản trị & Thu hồi (Revoke):** Quản trị viên xem toàn bộ lịch và thu hồi kèm lý do bắt buộc (`5–300` ký tự); lý do hiển thị trực tiếp trong `Lịch của tôi → Lịch sử`.
 
-## Chạy trên máy
+## Bản Deploy Production
+
+- **Live URL:** https://roombook-mvp-phi.vercel.app
+- **Tài khoản mẫu (seed):**
+  - Sinh viên 1: `sv1@roombook.edu.vn` / `RoomBook@2026`
+  - Sinh viên 2: `sv2@roombook.edu.vn` / `RoomBook@2026`
+  - Quản trị viên: `admin@roombook.edu.vn` / `AdminBook@2026`
+
+## Chạy cục bộ
+
+1. Tạo `.env` từ mẫu [.env.example](.env.example) và điền `DATABASE_URL` / `TEST_DATABASE_URL` (Supabase Cloud Session pooler URI).
+2. Cài đặt dependencies, chạy migration và seed:
 
 ```powershell
-cd D:\FPT\project\project_demo_slot_3_4
 npm install
+npm run db:migrate
+npm run db:seed
+```
+
+3. Chạy song song API server (`http://localhost:3001`) và Vite frontend (`http://localhost:5173`):
+
+```powershell
+# Terminal 1
+npm run dev:api
+
+# Terminal 2
 npm run dev
 ```
 
-Mở URL Local do Vite in ra. Dùng Node đáp ứng engines của Vite trong node_modules/vite/package.json. Đã có package-lock.json để tái lập dependencies bằng npm ci.
+## Kiểm thử & Xác minh
 
-- npm run build: kiểm tra TypeScript, tạo dist.
-- npm run lint: kiểm tra mã nguồn.
-- npm run preview: xem bản build.
+- `npm test`: chạy toàn bộ 27 bài test Vitest trên PostgreSQL thật (cô lập bằng schema tạm `test_run_<uuid>` tự xóa sau khi chạy).
+- `npm run lint`: kiểm tra mã nguồn với `oxlint`.
+- `npm run build`: kiểm tra TypeScript (`tsc -b`) và đóng gói bản production (`vite build`).
 
-## Đã có / chưa có
+## Tài liệu dự án
 
-Đã có: tổng quan, 6 chức năng dự kiến, lịch mẫu 02/12/2026 với 3 phòng và bộ lọc, lộ trình và 5 prompt sao chép, giao diện mobile.
-
-Chưa có: đăng nhập, API, database, tạo/hủy lịch, chống trùng, kiểm tra quyền, lưu dữ liệu thật, Skill/Plugin/MCP, CI/CD và hosting. Lịch mẫu xuất hiện sau reload vì là hằng số trong code; đây không phải bằng chứng persistence.
-
-Nút đặt phòng chỉ giải thích phạm vi bài thực hành. Không cần tài khoản/key/biến môi trường. Font tải từ Google Fonts, có font hệ thống dự phòng.
-
-## Học liệu
-
-1. [Project brief](docs/01-project-brief.md)
-2. [Kịch bản giảng viên](docs/02-teaching-guide.md)
-3. [Prompt từng chặng](docs/03-prompt-playbook.md)
-4. [Mẫu đặc tả slot 3](docs/04-spec-template.md)
-5. [Checklist slot 4](docs/05-verification-checklist.md)
-
-## Cấu trúc
-
-- src/App.tsx: giao diện và tương tác minh họa.
-- src/data.ts: phòng, lịch mẫu, chức năng và prompt.
-- src/App.css: bố cục, responsive, minh họa bằng CSS.
-- src/index.css: kiểu chung.
-- docs/: học liệu; mẫu đặc tả để trống cho lớp làm.
-
-Giữ một bản starter trước khi demo. Bản này chưa là đáp án slot 4. Công nghệ backend/database/xác thực sẽ được giảng viên chốt khi triển khai.
+1. [Project Brief](docs/01-project-brief.md)
+2. [Thiết kế MVP (Spec)](docs/superpowers/specs/2026-12-02-roombook-mvp-design.md)
+3. [Kế hoạch triển khai (Plan)](docs/superpowers/plans/2026-12-02-roombook-mvp.md)
+4. [Báo cáo bằng chứng nghiệm thu AC-01 → AC-18](docs/evidence/mvp-v1-verification.md)
+5. [Checklist Slot 4](docs/05-verification-checklist.md)
