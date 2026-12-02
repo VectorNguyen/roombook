@@ -1,54 +1,43 @@
-export const rooms = [
-  { id: "a", name: "Phòng A", capacity: 6, location: "Tầng 2" },
-  { id: "b", name: "Phòng B", capacity: 10, location: "Tầng 2" },
-  { id: "c", name: "Phòng C", capacity: 4, location: "Tầng 3" },
-];
-// Mẫu cố định, không phải kết quả từ API hay lịch đã lưu.
-export const bookings = [
-  { room: "a", hour: 9, title: "Học nhóm React", color: "mint" },
-  { room: "a", hour: 11, title: "Lên ý tưởng", color: "violet" },
-  { room: "b", hour: 10, title: "Team meeting", color: "blue" },
-  { room: "c", hour: 8, title: "Ôn tập cá nhân", color: "sand" },
-];
 export const features = [
   {
     icon: "▦",
     title: "Khám phá phòng học",
     description: "Xem sức chứa và vị trí để chọn không gian phù hợp với nhóm.",
-    rule: "Có minh họa thông tin phòng",
+    rule: "Đọc danh sách phòng thật từ Supabase",
   },
   {
     icon: "◷",
     title: "Xem lịch theo phòng",
     description: "Quan sát lịch trong ngày, lọc theo phòng để lên kế hoạch.",
-    rule: "Có giao diện và bộ lọc dữ liệu mẫu",
+    rule: "Khung 07:00–21:00 · bước 30 phút",
   },
   {
     icon: "+",
     title: "Đặt phòng theo giờ",
     description:
       "Chọn phòng, thời gian và mục đích cho buổi học hoặc cuộc họp.",
-    rule: "Dự kiến · Kiểm tra dữ liệu trước khi lưu",
+    rule: "Kiểm tra dữ liệu & lưu DB thật",
   },
   {
     icon: "⇄",
     title: "Ngăn lịch chồng chéo",
     description: "Từ chối khi thời gian đặt trùng với lịch đang hoạt động.",
-    rule: "Dự kiến · Hai lịch liền kề được phép",
+    rule: "Ràng buộc mức DB · Liền kề được phép",
   },
   {
     icon: "◎",
     title: "Quản lý lịch của tôi",
     description: "Xem lại các lịch đã đặt và hủy khi kế hoạch thay đổi.",
-    rule: "Dự kiến · Chỉ chủ lịch mới được hủy",
+    rule: "Chỉ chủ lịch được hủy · Hiển thị lý do thu hồi",
   },
   {
     icon: "◇",
-    title: "Lưu lịch đặt phòng",
-    description: "Kết nối dữ liệu để lịch vẫn còn khi quay lại ứng dụng.",
-    rule: "Dự kiến · API và database thật",
+    title: "Thu hồi & Xác thực phiên",
+    description: "Quản trị viên thu hồi kèm lý do và thu hồi phiên khi đăng xuất.",
+    rule: "Phiên HttpOnly · PostgreSQL RLS",
   },
 ];
+
 export const prompts = [
   {
     title: "Slot 3 · Khảo sát hiện trạng",
