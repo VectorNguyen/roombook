@@ -1,5 +1,9 @@
 import { Hono } from "hono";
-import { getPool } from "../db/pool.ts";
+import { getPool, withTransaction } from "../db/pool.ts";
+import {
+  MAX_ACTIVE_STUDENT_BOOKINGS,
+  validateCreateBookingInput,
+} from "../lib/bookingValidation.ts";
 import { AppError } from "../lib/errors.ts";
 import {
   APP_TIMEZONE,
@@ -8,7 +12,7 @@ import {
   getTodayVnDate,
   parseVnDateBounds,
 } from "../lib/time.ts";
-import type { AppVariables } from "../middleware/auth.ts";
+import { requireAuth, type AppVariables } from "../middleware/auth.ts";
 
 export interface PublicBookingDto {
   id: string;
@@ -27,6 +31,13 @@ export interface PublicBookingDto {
   ownerName?: string;
 }
 
+export interface MyBookingDto extends PublicBookingDto {
+  cancelledAt: string | null;
+  revokedAt: string | null;
+  revokeReason: string | null;
+  revokedByName: string | null;
+}
+
 interface BookingRow {
   id: string;
   room_id: string;
@@ -39,6 +50,50 @@ interface BookingRow {
   start_time: Date;
   end_time: Date;
   status: "active" | "cancelled" | "revoked";
+  cancelled_at?: Date | null;
+  revoked_at?: Date | null;
+  revoke_reason?: string | null;
+  revoked_by_name?: string | null;
+}
+
+function mapPublicBooking(
+  row: BookingRow,
+  currentUserId: string | null,
+  currentUserRole: "student" | "admin" | null,
+): PublicBookingDto {
+  const startDate = new Date(row.start_time);
+  const endDate = new Date(row.end_time);
+  const isOwner = Boolean(currentUserId && currentUserId === row.user_id);
+  const dto: PublicBookingDto = {
+    id: row.id,
+    roomId: row.room_id,
+    roomName: row.room_name,
+    roomColor: row.room_color,
+    title: row.title,
+    purpose: row.purpose,
+    date: formatVnDate(startDate),
+    startTime: formatVnTime(startDate),
+    endTime: formatVnTime(endDate),
+    startIso: startDate.toISOString(),
+    endIso: endDate.toISOString(),
+    status: row.status,
+    isOwner,
+  };
+  if (currentUserRole === "admin" || isOwner) {
+    dto.ownerName = row.owner_name;
+  }
+  return dto;
+}
+
+function mapMyBooking(row: BookingRow): MyBookingDto {
+  const base = mapPublicBooking(row, row.user_id, "student");
+  return {
+    ...base,
+    cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).toISOString() : null,
+    revokedAt: row.revoked_at ? new Date(row.revoked_at).toISOString() : null,
+    revokeReason: row.revoke_reason ?? null,
+    revokedByName: row.revoked_by_name ?? null,
+  };
 }
 
 export function createBookingsRoutes(): Hono<{ Variables: AppVariables }> {
@@ -86,32 +141,153 @@ export function createBookingsRoutes(): Hono<{ Variables: AppVariables }> {
     );
 
     const currentUser = c.get("currentUser");
-    const bookings: PublicBookingDto[] = res.rows.map((row) => {
-      const startDate = new Date(row.start_time);
-      const endDate = new Date(row.end_time);
-      const isOwner = Boolean(currentUser && currentUser.id === row.user_id);
-      const dto: PublicBookingDto = {
-        id: row.id,
-        roomId: row.room_id,
-        roomName: row.room_name,
-        roomColor: row.room_color,
-        title: row.title,
-        purpose: row.purpose,
-        date: formatVnDate(startDate),
-        startTime: formatVnTime(startDate),
-        endTime: formatVnTime(endDate),
-        startIso: startDate.toISOString(),
-        endIso: endDate.toISOString(),
-        status: row.status,
-        isOwner,
-      };
-      if (currentUser?.role === "admin" || isOwner) {
-        dto.ownerName = row.owner_name;
-      }
-      return dto;
-    });
+    const bookings = res.rows.map((row) =>
+      mapPublicBooking(
+        row,
+        currentUser?.id ?? null,
+        currentUser?.role ?? null,
+      ),
+    );
 
     return c.json({ date, timezone: APP_TIMEZONE, bookings }, 200);
+  });
+
+  router.get("/me", requireAuth, async (c) => {
+    const scope = c.req.query("scope") ?? "upcoming";
+    if (scope !== "upcoming" && scope !== "history") {
+      throw new AppError(
+        400,
+        "INVALID_QUERY",
+        'Tham số scope chỉ chấp nhận "upcoming" hoặc "history".',
+      );
+    }
+
+    const currentUser = c.get("currentUser")!;
+    const conditionSql =
+      scope === "upcoming"
+        ? "b.status = 'active' AND b.end_time > NOW()"
+        : "(b.status <> 'active' OR b.end_time <= NOW())";
+    const orderSql =
+      scope === "upcoming" ? "ORDER BY b.start_time ASC" : "ORDER BY b.start_time DESC";
+
+    const res = await getPool().query<BookingRow>(
+      `SELECT b.id, b.room_id, r.name AS room_name, r.color_token AS room_color,
+              b.user_id, u.name AS owner_name, b.title, b.purpose,
+              b.start_time, b.end_time, b.status,
+              b.cancelled_at, b.revoked_at, b.revoke_reason,
+              admin_u.name AS revoked_by_name
+       FROM bookings b
+       JOIN rooms r ON r.id = b.room_id
+       JOIN users u ON u.id = b.user_id
+       LEFT JOIN users admin_u ON admin_u.id = b.revoked_by
+       WHERE b.user_id = $1
+         AND ${conditionSql}
+       ${orderSql}`,
+      [currentUser.id],
+    );
+
+    return c.json({ bookings: res.rows.map(mapMyBooking) }, 200);
+  });
+
+  router.post("/", requireAuth, async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      throw new AppError(400, "INVALID_JSON", "Nội dung JSON không hợp lệ.");
+    }
+
+    const input = validateCreateBookingInput(rawBody);
+    const currentUser = c.get("currentUser")!;
+
+    const created = await withTransaction(async (client) => {
+      const roomRes = await client.query<{
+        id: string;
+        name: string;
+        color_token: string;
+      }>(
+        "SELECT id, name, color_token FROM rooms WHERE id = $1 AND is_active = TRUE",
+        [input.roomId],
+      );
+      if (roomRes.rows.length === 0) {
+        throw new AppError(
+          404,
+          "ROOM_NOT_FOUND",
+          `Không tìm thấy phòng học "${input.roomId}".`,
+        );
+      }
+
+      if (currentUser.role === "student") {
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          currentUser.id,
+        ]);
+        const countRes = await client.query<{ count: string }>(
+          `SELECT COUNT(*)::text AS count
+           FROM bookings
+           WHERE user_id = $1
+             AND status = 'active'
+             AND end_time > NOW()`,
+          [currentUser.id],
+        );
+        if (Number(countRes.rows[0].count) >= MAX_ACTIVE_STUDENT_BOOKINGS) {
+          throw new AppError(
+            409,
+            "BOOKING_LIMIT_REACHED",
+            `Mỗi sinh viên chỉ được giữ tối đa ${MAX_ACTIVE_STUDENT_BOOKINGS} lịch đang hoạt động sắp tới.`,
+          );
+        }
+      }
+
+      try {
+        const ins = await client.query<{
+          id: string;
+          room_id: string;
+          user_id: string;
+          title: string;
+          purpose: string;
+          start_time: Date;
+          end_time: Date;
+          status: "active";
+        }>(
+          `INSERT INTO bookings (room_id, user_id, title, purpose, start_time, end_time, status)
+           VALUES ($1, $2, $3, $4, $5, $6, 'active')
+           RETURNING id, room_id, user_id, title, purpose, start_time, end_time, status`,
+          [
+            input.roomId,
+            currentUser.id,
+            input.title,
+            input.purpose,
+            input.startUtc.toISOString(),
+            input.endUtc.toISOString(),
+          ],
+        );
+
+        const row = ins.rows[0];
+        const room = roomRes.rows[0];
+        return mapPublicBooking(
+          {
+            ...row,
+            room_name: room.name,
+            room_color: room.color_token,
+            owner_name: currentUser.name,
+          },
+          currentUser.id,
+          currentUser.role,
+        );
+      } catch (err) {
+        const pgErr = err as { code?: string };
+        if (pgErr?.code === "23P01") {
+          throw new AppError(
+            409,
+            "BOOKING_CONFLICT",
+            `Khung giờ ${input.startTime}–${input.endTime} tại ${roomRes.rows[0].name} đã có lịch đặt khác.`,
+          );
+        }
+        throw err;
+      }
+    });
+
+    return c.json({ booking: created }, 201);
   });
 
   return router;
