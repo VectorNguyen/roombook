@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local secrets and nested agent plugins
+.env
+.env.*
+!.env.example
+.agents/
