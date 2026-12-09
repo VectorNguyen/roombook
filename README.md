@@ -1,188 +1,159 @@
 <div align="center">
 
-# RoomBook.
+# 📚 RoomBook
 
-**Không gian cho những ý tưởng — Nền tảng tra cứu và đặt phòng học nhóm dành cho sinh viên**
+### Find a free study room and book it without double bookings.
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://roombook-mvp-phi.vercel.app)
-[![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
-[![Vite 8](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev)
-[![Hono 4](https://img.shields.io/badge/Hono-4-E36002?style=for-the-badge&logo=hono&logoColor=white)](https://hono.dev)
-[![PostgreSQL](https://img.shields.io/badge/Supabase-PostgreSQL_17-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+**A full-stack web app for students to check when group study rooms are free and book a slot, with the database itself guaranteeing that two bookings can never overlap. Admins can see every booking and revoke one with a reason.**
 
-[**Trải nghiệm Live Demo**](https://roombook-mvp-phi.vercel.app) · [**Kiến trúc hệ thống**](#kiến-trúc-hệ-thống) · [**API Reference**](#api-reference) · [**Hướng dẫn cài đặt**](#hướng-dẫn-chạy-cục-bộ)
+[![React](https://img.shields.io/badge/React-19-149ECA?style=for-the-badge&logo=react&logoColor=white)](https://react.dev)
+[![Hono](https://img.shields.io/badge/Hono-4-E36002?style=for-the-badge&logo=hono&logoColor=white)](https://hono.dev)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+
+[Features](#-what-it-does) · [How it was built](#-how-it-was-built) · [How it works](#-how-it-works) · [Testing](#-testing) · [Run it locally](#-getting-started)
+
+[Project brief](docs/01-project-brief.md) · [Design spec](docs/superpowers/specs/2026-12-02-roombook-mvp-design.md) · [Plan](docs/superpowers/plans/2026-12-02-roombook-mvp.md) · [Acceptance evidence](docs/evidence/mvp-v1-verification.md)
 
 </div>
 
----
-
-## Tổng quan
-
-**RoomBook** là ứng dụng web Full-Stack phục vụ tra cứu lịch trống và đặt phòng học nhóm trong trường đại học. Dự án kết hợp giao diện hiện đại (ngôn ngữ thiết kế **Google Stitch** + chuyển động **GSAP ScrollTrigger**) với backend serverless **Hono** và cơ sở dữ liệu **Supabase PostgreSQL**, đảm bảo tính toàn vẹn dữ liệu ở tầng database trước các tình huống đặt trùng đồng thời (race condition).
-
-### Điểm nhấn kỹ thuật
-
-| Khía cạnh | Giải pháp triển khai |
-|---|---|
-| **Chống đặt trùng nguyên tử** | Ràng buộc cứng `EXCLUDE USING gist (room_id WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (status = 'active')` ngay tại PostgreSQL — cho phép 2 khung giờ liền kề (`09:00–10:00` và `10:00–11:00`) nhưng chặn tuyệt đối mọi trùng lặp đồng thời. |
-| **Giới hạn hạn mức đồng thời** | Dùng `pg_advisory_xact_lock` theo người dùng trong transaction để đảm bảo mỗi sinh viên không vượt quá **3 lịch `active` sắp tới**, kể cả khi gửi nhiều request song song. |
-| **Phiên đăng nhập có thể thu hồi** | Token phiên lưu dạng băm (`token_hash`) trong bảng `sessions`, cấp qua cookie `HttpOnly; SameSite=Lax; Secure`, thu hồi ngay lập tức (`revoked_at`) khi đăng xuất. |
-| **Bảo mật & Phân quyền** | Kích hoạt **Row Level Security (RLS)** trên toàn bộ 4 bảng (`users`, `sessions`, `rooms`, `bookings`); tách bạch vai trò `student` / `admin`; chặn giả mạo `role` khi đăng ký và kiểm tra quyền sở hữu khi hủy lịch. |
-| **Kiểm thử trên PostgreSQL thật** | 27 bài test tích hợp Vitest chạy trực tiếp trên PostgreSQL trong schema tạm `test_run_<uuid>` tự dọn dẹp sau khi chạy — không mock database. |
+> **Live demo is offline.** The hosted database was removed after the course ended, so the Vercel link no longer works. You can run the whole app locally in a few minutes (see [Getting started](#-getting-started)).
 
 ---
 
-## Tính năng chính
+## 💡 The problem
 
-### Dành cho Sinh viên (`student`)
-- **Đăng ký & Đăng nhập:** Chuẩn hóa email tự động, xác thực an toàn bằng `HttpOnly` cookie, thu hồi phiên tức thì khi đăng xuất.
-- **Tra cứu lịch phòng trực quan:** Xem lịch trống khung giờ `07:00 – 21:00` theo bước `30 phút` (múi giờ `Asia/Ho_Chi_Minh`), lọc theo ngày và theo từng phòng.
-- **Đặt phòng nhanh:** Chọn khoảng thời gian nửa mở `[start, end)`, nhập tiêu đề & mục đích sử dụng; kiểm tra tức thời trùng lịch và giới hạn tối đa 3 lịch `active`.
-- **Quản lý lịch cá nhân (`Lịch của tôi`):** Xem danh sách lịch sắp tới và lịch sử; tự hủy lịch trước giờ bắt đầu (xóa mềm `cancelled`, giải phóng khung giờ ngay lập tức).
+Students need group study rooms, but finding a free one means asking around or walking from room to room, and two groups can easily end up "booking" the same slot. This project started from a course starter app that only had a React UI with hard-coded data: no users, no API, no database. The goal was to turn it into a real app where:
 
-### Dành cho Quản trị viên (`admin`)
-- **Bảng điều phối toàn bộ lịch đặt:** Xem và lọc toàn bộ lịch theo ngày, phòng và trạng thái (`active`, `cancelled`, `revoked`).
-- **Thu hồi lịch (Revoke):** Thu hồi lịch đang hoạt động kèm **lý do bắt buộc (`5–300` ký tự)**; lưu vết `revoked_by`, `revoked_at`, `revoke_reason` và hiển thị minh bạch cho sinh viên tại mục `Lịch của tôi → Lịch sử`.
+- everyone sees the same, up-to-date schedule,
+- a slot can only be taken once, even if two people click at the same moment,
+- only the owner (or an admin, with a reason) can cancel a booking.
 
 ---
 
-## Kiến trúc hệ thống
+## ✨ What it does
+
+### For students
+1. **Sign up and sign in** with email; the session lives in an `HttpOnly` cookie and is revoked on sign-out.
+2. **See the schedule** of each room from 07:00 to 21:00 in 30-minute steps (Vietnam time), filtered by day and room.
+3. **Book a slot** with a title and purpose. Overlaps are refused instantly; back-to-back slots (09:00–10:00 and 10:00–11:00) are allowed. Each student can hold at most **3 upcoming bookings**.
+4. **Manage "My bookings"**: upcoming and past bookings, and cancel your own before it starts. A cancelled slot is free again immediately.
+
+### For admins
+5. **See every booking**, filtered by day, room and status (`active`, `cancelled`, `revoked`).
+6. **Revoke a booking** with a required reason (5–300 characters). The student sees who revoked it, when and why.
+
+---
+
+## 🛠️ How it was built
+
+Built spec-first with AI during the *AI Thực Chiến* course: the spec had to be approved before the MVP, and every acceptance criterion needed evidence.
+
+| Step | What happened | Output |
+|---|---|---|
+| **1. Brief** | Started from the course starter and listed the questions to settle: sign-in, opening hours and time zone, who can book, cancel vs delete, and what happens with two requests at once. | [Project brief](docs/01-project-brief.md) |
+| **2. Spec** | Wrote the design spec: rules (half-open `[start, end)` slots, owner-only cancel, rejected actions change nothing), UI, API and data model, decisions, and acceptance criteria. | [Design spec](docs/superpowers/specs/2026-12-02-roombook-mvp-design.md) |
+| **3. Plan** | Broke the MVP into small, test-first tasks. | [Implementation plan](docs/superpowers/plans/2026-12-02-roombook-mvp.md) |
+| **4. Build** | Built the Hono API, the PostgreSQL schema with its constraints, and connected the React UI to the real API. | [`server/`](server/), [`supabase/migrations/`](supabase/migrations/) |
+| **5. Verify** | Integration tests on a real PostgreSQL database and a 14-step smoke test on production, mapped to AC-01 … AC-18. | [Acceptance evidence](docs/evidence/mvp-v1-verification.md) |
+
+> I later turned this way of working into a reusable template for building apps with AI: [spec-first-template](https://github.com/VectorNguyen/spec-first-template).
+
+---
+
+## 🧠 How it works
 
 ```mermaid
 flowchart LR
-  Browser["React 19 + Vite 8 + GSAP UI"] -->|"/api/* (HttpOnly Cookie)"| Vercel["Vercel Serverless / Hono 4 API"]
-  Vercel -->|"pg Pool + Advisory Locks"| DB[("Supabase PostgreSQL 17\nGiST Exclusion + RLS")]
-  Vercel -.->|"Static SPA Rewrite"| Browser
+  Browser["React 19 + Vite<br/>(GSAP animations)"] -->|"/api/* with HttpOnly cookie"| API["Hono 4 API<br/>(Vercel function)"]
+  API -->|"pg pool + advisory locks"| DB[("PostgreSQL 17<br/>exclusion constraint + RLS")]
 ```
 
-### Cấu trúc thư mục
+| Problem | How it is solved |
+|---|---|
+| Two people book the same slot at the same moment | A PostgreSQL exclusion constraint on `(room, time range)` for active bookings, so the database refuses the overlap even if both requests pass the app checks |
+| A student fires several bookings in parallel to beat the limit of 3 | A per-user advisory lock inside the transaction |
+| Stolen or stale sessions | Session tokens stored only as hashes, `HttpOnly; SameSite=Lax; Secure` cookies, revoked on sign-out |
+| Users touching data that is not theirs | Row-level security on all four tables, separate `student` and `admin` roles, ownership checked on cancel, `role` cannot be set at sign-up |
 
-```text
-roombook/
-├── api/                    # Vercel Serverless entry point (Hono handler)
-├── server/
-│   ├── app.ts              # Hono app & middleware wiring
-│   ├── dev.ts              # Local Node server (@hono/node-server, port 3001)
-│   ├── db/pool.ts          # PostgreSQL connection pool
-│   ├── lib/                # Booking validation, crypto, error handling, VN timezone
-│   ├── middleware/auth.ts  # Session verification & role guards (requireAuth / requireAdmin)
-│   └── routes/             # auth.ts, rooms.ts, bookings.ts, admin.ts
-├── src/
-│   ├── App.tsx             # Main layout & GSAP ScrollTrigger transitions
-│   ├── components/         # ScheduleView, BookingModal, MyBookingsView, AdminBookingsView, AuthModal
-│   └── lib/                # Typed API client & timezone formatting helpers
-├── supabase/
-│   ├── migrations/         # 0001_init_roombook.sql (GiST exclusion, CHECK constraints, RLS)
-│   └── seed.ts             # Idempotent seed script (3 rooms + 3 demo accounts)
-├── scripts/migrate.ts      # Migration runner
-├── tests/                  # 7 Vitest suites (27 integration & unit tests)
-└── docs/                   # Project brief, design spec, implementation plan & AC evidence
-```
+<details>
+<summary><b>API reference</b></summary>
 
----
-
-## API Reference
-
-Tất cả endpoint sử dụng tiền tố `/api` và xác thực qua cookie phiên `HttpOnly`.
-
-| Nhóm | Method | Endpoint | Quyền | Mô tả |
+| Group | Method | Endpoint | Access | What it does |
 |---|---|---|---|---|
-| **Auth** | `POST` | `/api/auth/register` | Public | Đăng ký tài khoản `student` mới |
-| **Auth** | `POST` | `/api/auth/login` | Public | Đăng nhập và cấp cookie phiên `HttpOnly` |
-| **Auth** | `POST` | `/api/auth/logout` | Authenticated | Thu hồi phiên trên DB và xóa cookie |
-| **Auth** | `GET` | `/api/auth/me` | Authenticated | Lấy thông tin người dùng hiện tại |
-| **Rooms** | `GET` | `/api/rooms` | Public | Danh sách các phòng học đang hoạt động |
-| **Bookings** | `GET` | `/api/bookings` | Public | Tra cứu lịch phòng theo `?date=YYYY-MM-DD&roomId=...` |
-| **Bookings** | `GET` | `/api/bookings/me` | Authenticated | Xem danh sách lịch sắp tới & lịch sử của bản thân |
-| **Bookings** | `POST` | `/api/bookings` | Authenticated | Tạo lịch đặt phòng mới (kiểm tra trùng & hạn mức) |
-| **Bookings** | `POST` | `/api/bookings/:id/cancel` | Owner | Chủ lịch tự hủy trước giờ bắt đầu (soft-cancel) |
-| **Bookings** | `POST` | `/api/bookings/:id/revoke` | Admin | Quản trị viên thu hồi lịch kèm lý do (`5–300` ký tự) |
-| **Admin** | `GET` | `/api/admin/bookings` | Admin | Xem & lọc toàn bộ lịch (`date`, `roomId`, `status`) |
+| Auth | `POST` | `/api/auth/register` | Public | Create a student account |
+| Auth | `POST` | `/api/auth/login` | Public | Sign in and set the session cookie |
+| Auth | `POST` | `/api/auth/logout` | Signed in | Revoke the session and clear the cookie |
+| Auth | `GET` | `/api/auth/me` | Signed in | Current user |
+| Rooms | `GET` | `/api/rooms` | Public | Active rooms |
+| Bookings | `GET` | `/api/bookings?date=YYYY-MM-DD&roomId=…` | Public | Schedule for a day and room |
+| Bookings | `GET` | `/api/bookings/me` | Signed in | My upcoming and past bookings |
+| Bookings | `POST` | `/api/bookings` | Signed in | Book a slot (overlap and limit checks) |
+| Bookings | `POST` | `/api/bookings/:id/cancel` | Owner | Cancel before the start time |
+| Bookings | `POST` | `/api/bookings/:id/revoke` | Admin | Revoke with a reason |
+| Admin | `GET` | `/api/admin/bookings` | Admin | All bookings, filtered by date, room and status |
+
+</details>
 
 ---
 
-## Bản Deploy Production & Tài khoản mẫu
+## 🧰 Tech stack
 
-- **Production URL:** https://roombook-mvp-phi.vercel.app
+| Area | Tools |
+|---|---|
+| Front end | React 19, Vite 8, TypeScript, GSAP ScrollTrigger |
+| Back end | Hono 4 (Vercel function in production, Node server locally) |
+| Database | PostgreSQL 17 (hosted on Supabase during the course) |
+| Quality | Vitest, Oxlint |
 
-| Vai trò | Email | Mật khẩu |
+---
+
+## ✅ Testing
+
+| Check | What it covers | Result |
 |---|---|---|
-| Sinh viên 1 | `sv1@roombook.edu.vn` | `RoomBook@2026` |
-| Sinh viên 2 | `sv2@roombook.edu.vn` | `RoomBook@2026` |
-| Quản trị viên | `admin@roombook.edu.vn` | `AdminBook@2026` |
+| `npm test` (Vitest) | 27 integration and unit tests on a **real PostgreSQL**, each run in a throw-away schema `test_run_<uuid>`; no mocked database | 7/7 files, 27/27 tests passed |
+| `npm run lint` (Oxlint) | Code quality | 0 errors |
+| `npm run build` | Type checks for front and back end, production build | Passed |
+| Production smoke test | Two students and an admin through every main flow | 14/14 steps passed (before the database was removed) |
 
 ---
 
-## Hướng dẫn chạy cục bộ
+## 🚀 Getting started
 
-### Yêu cầu môi trường
-- **Node.js** `>= 20` (khuyến nghị `22.x` hoặc `24.x`)
-- **PostgreSQL 16/17** hoặc project **Supabase Cloud**
-
-### Các bước thiết lập
-
-1. **Clone repository & cài đặt thư viện**
+**Prerequisites:** Node.js 20+ and a PostgreSQL 16/17 database (local or Supabase).
 
 ```bash
 git clone https://github.com/VectorNguyen/roombook.git
 cd roombook
 npm install
-```
-
-2. **Cấu hình biến môi trường**
-
-Sao chép file mẫu `.env.example` thành `.env` và điền thông tin kết nối PostgreSQL / Supabase:
-
-```bash
-cp .env.example .env
-```
-
-| Biến môi trường | Bắt buộc | Mô tả |
-|---|---|---|
-| `DATABASE_URL` | Có | Chuỗi kết nối PostgreSQL / Supabase Session Pooler URI |
-| `TEST_DATABASE_URL` | Khi chạy test | Chuỗi kết nối dùng cho Vitest (chạy trong schema tạm tự xóa) |
-| `AUTH_SECRET` | Có | Chuỗi bí mật tối thiểu 32 ký tự để bảo vệ phiên trên server |
-| `APP_TIMEZONE` | Tùy chọn | Mặc định `Asia/Ho_Chi_Minh` |
-| `SEED_STUDENT_PASSWORD` | Tùy chọn | Mật khẩu seed mặc định cho tài khoản sinh viên |
-| `SEED_ADMIN_PASSWORD` | Tùy chọn | Mật khẩu seed mặc định cho tài khoản quản trị viên |
-
-3. **Khởi tạo schema & dữ liệu mẫu**
-
-```bash
+cp .env.example .env      # set DATABASE_URL and AUTH_SECRET (32+ characters)
 npm run db:migrate
-npm run db:seed
+npm run db:seed           # 3 rooms, 2 students and 1 admin
+npm run dev:api           # API on http://localhost:3001
+npm run dev               # app on http://localhost:5173 (second terminal)
 ```
 
-4. **Khởi chạy phát triển**
-
-Chạy song song API server (`http://localhost:3001`) và Vite frontend (`http://localhost:5173`):
-
-```bash
-# Terminal 1 — Hono API Server
-npm run dev:api
-
-# Terminal 2 — React + Vite Frontend
-npm run dev
-```
-
----
-
-## Kiểm thử & Xác minh chất lượng
-
-| Lệnh | Mục đích | Kết quả xác minh |
+| Variable | Required | Purpose |
 |---|---|---|
-| `npm test` | Chạy toàn bộ suite **Vitest** trên PostgreSQL thật (schema cô lập `test_run_<uuid>`) | **7/7 files · 27/27 tests pass** |
-| `npm run lint` | Kiểm tra chất lượng mã nguồn với **Oxlint** | **0 errors** |
-| `npm run build` | Kiểm tra TypeScript cả FE & BE (`tsc -b`) và đóng gói production (`vite build`) | **Pass (exit code 0)** |
-| Live Smoke Test | Kiểm thử đầu-cuối trên production (`sv1`, `sv2`, `admin`) | **14/14 bước pass** |
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `AUTH_SECRET` | Yes | Server secret for sessions, at least 32 characters |
+| `TEST_DATABASE_URL` | For tests | Database used by Vitest |
+| `APP_TIMEZONE` | No | Defaults to `Asia/Ho_Chi_Minh` |
+| `SEED_STUDENT_PASSWORD`, `SEED_ADMIN_PASSWORD` | No | Passwords for the seeded accounts |
+
+Seeded accounts: `sv1@roombook.edu.vn`, `sv2@roombook.edu.vn` (students) and `admin@roombook.edu.vn`.
 
 ---
 
-## Tài liệu dự án
+## 🧭 Known limits & next steps
 
-- [Project Brief](docs/01-project-brief.md)
-- [Đặc tả thiết kế (Design Spec)](docs/superpowers/specs/2026-12-02-roombook-mvp-design.md)
-- [Kế hoạch triển khai (Implementation Plan)](docs/superpowers/plans/2026-12-02-roombook-mvp.md)
-- [Báo cáo bằng chứng nghiệm thu (AC-01 → AC-18)](docs/evidence/mvp-v1-verification.md)
-- [Checklist kiểm chứng](docs/05-verification-checklist.md)
+- **No live demo** since the course database was removed; run it locally instead.
+- **MVP scope on purpose:** no payments, recurring bookings, email or SMS reminders, or multi-step approval.
+- **One time zone** (Vietnam) for the whole app.
+
+---
+
+## 👤 Author
+
+**Vector Nguyen** · [@VectorNguyen](https://github.com/VectorNguyen). Built during the *AI Thực Chiến* course.
